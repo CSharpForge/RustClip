@@ -1,0 +1,348 @@
+import { AboutSlint, Button, ComboBox, LineEdit, ListView, Palette, Switch } from "std-widgets.slint";
+
+export struct Row {
+    id: int,
+    preview: string,
+    detail: string,
+    pinned: bool,
+    // Text runs from right to left (Arabic, Hebrew...).
+    rtl: bool,
+    has-thumb: bool,
+    thumb: image,
+}
+
+component IconButton inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> active;
+    callback clicked <=> area.clicked;
+    width: 30px;
+    height: 30px;
+    border-radius: 5px;
+    background: area.has-hover ? Palette.control-background : transparent;
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { area.clicked(); }
+    area := TouchArea { }
+    Path {
+        width: 16px;
+        height: 16px;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: root.label;
+        stroke: root.active ? Palette.accent-background : Palette.foreground;
+        fill: root.active ? Palette.accent-background : transparent;
+        stroke-width: 1.3px;
+    }
+}
+
+global Icons {
+    out property <string> pin: "M 5 1.5 L 11 1.5 L 10.3 6.5 L 12.5 9.5 L 3.5 9.5 L 5.7 6.5 Z M 8 9.5 L 8 15";
+    out property <string> bin: "M 2.5 4 L 13.5 4 M 6 4 L 6 2 L 10 2 L 10 4 M 4 4 L 4.7 14 L 11.3 14 L 12 4";
+    out property <string> settings: "M 2 4 L 14 4 M 2 8 L 14 8 M 2 12 L 14 12 M 5 2.5 L 5 5.5 M 10.5 6.5 L 10.5 9.5 M 6.5 10.5 L 6.5 13.5";
+    out property <string> back: "M 10 2.5 L 4.5 8 L 10 13.5";
+}
+
+export component Popup inherits Window {
+    in property <[Row]> rows;
+    in-out property <string> search <=> search-box.text;
+    in-out property <int> selected: 0;
+    in-out property <bool> settings-open: false;
+    in property <bool> paused;
+    // Shown until the next time the popup opens, e.g. when a shortcut is taken.
+    in-out property <string> notice;
+
+    in property <[string]> hotkeys;
+    in-out property <int> hotkey;
+    in property <[string]> sizes;
+    in-out property <int> size;
+    in property <bool> startup-available;
+    in-out property <bool> startup;
+    in property <string> version;
+
+    callback search-changed(string);
+    callback paste(/* id */ int, /* plain */ bool);
+    callback toggle-pin(int);
+    callback delete(int);
+    callback dismiss();
+    callback hotkey-chosen(int);
+    callback size-chosen(int);
+    callback startup-chosen(bool);
+    callback clear-history();
+    callback resume();
+
+    property <length> row-height: 56px;
+    property <bool> confirm-clear: false;
+
+    title: "RustClip";
+    icon: @image-url("../store/icon.svg");
+    no-frame: true;
+    always-on-top: true;
+    width: 420px;
+    height: 520px;
+    background: Palette.background;
+
+    public function prepare() {
+        root.settings-open = false;
+        root.confirm-clear = false;
+        root.search = "";
+        list.content-y = 0;
+        search-box.focus();
+    }
+
+    public function reveal-selected() {
+        if (root.selected * root.row-height < -list.content-y) {
+            list.content-y = -root.selected * root.row-height;
+        } else if ((root.selected + 1) * root.row-height > list.visible-height - list.content-y) {
+            list.content-y = list.visible-height - (root.selected + 1) * root.row-height;
+        }
+    }
+
+    function move(by: int) {
+        root.selected = clamp(root.selected + by, 0, max(0, root.rows.length - 1));
+        root.reveal-selected();
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.settings-open) {
+                    root.settings-open = false;
+                    search-box.focus();
+                } else {
+                    root.dismiss();
+                }
+                return accept;
+            }
+            if (root.settings-open) {
+                return reject;
+            }
+            if (event.text == Key.DownArrow) { root.move(1); return accept; }
+            if (event.text == Key.UpArrow) { root.move(-1); return accept; }
+            if (event.text == Key.PageDown) { root.move(7); return accept; }
+            if (event.text == Key.PageUp) { root.move(-7); return accept; }
+            if (root.selected < root.rows.length) {
+                if (event.text == Key.Return) {
+                    root.paste(root.rows[root.selected].id, event.modifiers.shift);
+                    return accept;
+                }
+                if (event.text == Key.Delete) {
+                    root.delete(root.rows[root.selected].id);
+                    return accept;
+                }
+                if (event.modifiers.control && event.text == "p") {
+                    root.toggle-pin(root.rows[root.selected].id);
+                    return accept;
+                }
+            }
+            reject
+        }
+
+        VerticalLayout {
+            visible: !root.settings-open;
+            padding: 10px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                height: 32px;
+                spacing: 6px;
+                search-box := LineEdit {
+                    placeholder-text: "Search your clipboard";
+                    edited(text) => { root.search-changed(text); }
+                }
+                IconButton {
+                    label: Icons.settings;
+                    hint: "Settings";
+                    clicked => { root.settings-open = true; keys.focus(); }
+                }
+            }
+
+            if root.notice != "": Text {
+                text: root.notice;
+                wrap: word-wrap;
+                font-size: 12px;
+                color: Palette.accent-background;
+            }
+
+            if root.paused: HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Paused: new copies aren't saved.";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button { text: "Resume"; clicked => { root.resume(); } }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+
+                if root.rows.length == 0: Text {
+                    text: root.search == "" ? "Nothing here yet.\nCopy something and it will show up." : "No matches";
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                    opacity: 0.6;
+                }
+
+                list := ListView {
+                    for row[index] in root.rows: Rectangle {
+                        height: root.row-height;
+                        property <bool> current: index == root.selected;
+                        accessible-role: list-item;
+                        accessible-label: row.preview;
+
+                        Rectangle {
+                            x: 0;
+                            y: 1px;
+                            width: parent.width;
+                            height: parent.height - 2px;
+                            border-radius: 6px;
+                            background: current ? Palette.selection-background.with-alpha(0.25)
+                                : touch.has-hover ? Palette.control-background : transparent;
+                        }
+                        touch := TouchArea {
+                            clicked => { root.selected = index; root.paste(row.id, false); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            if row.has-thumb: Rectangle {
+                                width: 84px;
+                                Image {
+                                    width: 84px;
+                                    height: 44px;
+                                    source: row.thumb;
+                                    image-fit: contain;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: row.preview;
+                                    overflow: elide;
+                                    horizontal-alignment: row.rtl ? right : left;
+                                }
+                                Text {
+                                    text: row.detail;
+                                    font-size: 11px;
+                                    opacity: 0.6;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                visible: row.pinned || current || touch.has-hover;
+                                IconButton {
+                                    label: Icons.pin;
+                                    hint: row.pinned ? "Unpin" : "Pin";
+                                    active: row.pinned;
+                                    clicked => { root.toggle-pin(row.id); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                visible: current || touch.has-hover;
+                                IconButton {
+                                    label: Icons.bin;
+                                    hint: "Delete";
+                                    clicked => { root.delete(row.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: "Enter paste  ·  Shift+Enter plain text  ·  Ctrl+P pin  ·  Del delete";
+                font-size: 11px;
+                opacity: 0.6;
+                horizontal-alignment: center;
+            }
+        }
+
+        if root.settings-open: VerticalLayout {
+            padding: 10px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 6px;
+                IconButton {
+                    label: Icons.back;
+                    hint: "Back";
+                    clicked => { root.settings-open = false; search-box.focus(); }
+                }
+                Text { text: "Settings"; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+            }
+            if root.notice != "": Text {
+                text: root.notice;
+                wrap: word-wrap;
+                color: Palette.accent-background;
+            }
+            HorizontalLayout {
+                Text { text: "Open with"; vertical-alignment: center; horizontal-stretch: 1; }
+                ComboBox {
+                    width: 180px;
+                    model: root.hotkeys;
+                    current-index <=> root.hotkey;
+                    selected => { root.hotkey-chosen(self.current-index); }
+                }
+            }
+            HorizontalLayout {
+                Text { text: "Keep"; vertical-alignment: center; horizontal-stretch: 1; }
+                ComboBox {
+                    width: 180px;
+                    model: root.sizes;
+                    current-index <=> root.size;
+                    selected => { root.size-chosen(self.current-index); }
+                }
+            }
+            if root.startup-available: HorizontalLayout {
+                Text { text: "Start with Windows"; vertical-alignment: center; horizontal-stretch: 1; }
+                Switch {
+                    checked <=> root.startup;
+                    toggled => { root.startup-chosen(self.checked); }
+                }
+            }
+            HorizontalLayout {
+                Text { text: "Pinned items are always kept"; vertical-alignment: center; opacity: 0.6; horizontal-stretch: 1; }
+                Button {
+                    text: root.confirm-clear ? "Really clear?" : "Clear history";
+                    clicked => {
+                        if (root.confirm-clear) { root.clear-history(); }
+                        root.confirm-clear = !root.confirm-clear;
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            Text {
+                text: "RustClip " + root.version + " by CSharpForge. Free and open source (MIT).\nYour history never leaves this PC.";
+                font-size: 11px;
+                opacity: 0.6;
+                horizontal-alignment: center;
+            }
+            AboutSlint { height: 100px; }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <bool> paused;
+    callback open();
+    callback toggle-pause();
+    callback settings();
+    callback quit();
+
+    icon: @image-url("../store/icon.svg");
+    title: "RustClip";
+    tooltip: root.paused ? "RustClip (paused)" : "RustClip";
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Open"; activated => { root.open(); } }
+        MenuItem { title: root.paused ? "Resume saving" : "Pause saving"; activated => { root.toggle-pause(); } }
+        MenuItem { title: "Settings"; activated => { root.settings(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

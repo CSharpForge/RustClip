@@ -1,0 +1,46 @@
+[package]
+name = "rustclip"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Fast, simple clipboard history for Windows"
+license = "MIT"
+repository = "https://github.com/CSharpForge/RustClip"
+publish = false
+
+[dependencies]
+anyhow = "1"
+directories = "6"
+image = { version = "0.25", default-features = false, features = ["png", "bmp"] }
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
+sha2 = "0.11"
+slint = { version = "1.19", features = ["raw-window-handle-06"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.101", features = [
+    "ApplicationModel",
+    "Foundation",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
