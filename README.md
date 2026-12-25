@@ -1,4 +1,4 @@
-# CSharpForge RustClip
+# RustClip
 
 Fast, simple clipboard history for Windows, written in Rust. Copy as usual, press **Ctrl + `**, and pick
 what to paste.
