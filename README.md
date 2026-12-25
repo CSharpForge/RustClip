@@ -62,3 +62,5 @@ Submitting also needs these secrets: `AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION
 ## License
 
 [MIT](LICENSE). The user interface is made with [Slint](https://slint.dev), used under its royalty-free license.
+The licenses of all included libraries are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt); after changing
+dependencies, update it with `python3 scripts/notices.py`.

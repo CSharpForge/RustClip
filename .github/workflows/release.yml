@@ -78,7 +78,7 @@ jobs:
           (Get-Content Cargo.toml -Raw) -replace '(?m)^version = ".*"', "version = `"$env:VERSION`"" | Set-Content Cargo.toml
           cargo build --release
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
-          Compress-Archive target/release/rustclip.exe, LICENSE, README.md RustClip-win-x64.zip
+          Compress-Archive target/release/rustclip.exe, LICENSE, THIRD-PARTY-NOTICES.txt, README.md RustClip-win-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: RustClip-win-x64

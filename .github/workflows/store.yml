@@ -76,7 +76,7 @@ jobs:
           cargo build --release
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
           New-Item -ItemType Directory artifacts/store/win-x64 -Force | Out-Null
-          Copy-Item target/release/rustclip.exe artifacts/store/win-x64
+          Copy-Item target/release/rustclip.exe, LICENSE, THIRD-PARTY-NOTICES.txt artifacts/store/win-x64
 
       - name: Build MSIX package
         id: pack
