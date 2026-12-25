@@ -43,8 +43,10 @@ The app is for Windows 10 (1809) and later. It also starts on Linux, without the
 
 ## Releases
 
-Run the **Release** workflow from the Actions tab and pick `patch`, `minor` or `major`. It tests, builds, and
-publishes a GitHub release. When the Store is set up, it also leaves a draft submission in Partner Center.
+Every push to `main` that changes the app (not just documents or workflows) is tested, built, given the next
+version number and published on the [Releases](../../releases) page. If something fails, nothing is released.
+For a bigger step, run the **Release** workflow from the Actions tab and pick `minor` or `major`. When the
+Store is set up, each release also leaves a draft submission in Partner Center.
 
 ## Microsoft Store
 
